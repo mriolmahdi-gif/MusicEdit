@@ -80,6 +80,55 @@ jobs:
           echo "Extraction completed successfully!"
           ls -la app
 
+      - name: Configure JVM compatibility
+        shell: bash
+        run: |
+          set -e
+
+          echo "Configuring Java and Kotlin JVM targets..."
+
+          if [ -f app/build.gradle.kts ]; then
+            cat >> app/build.gradle.kts <<'EOF'
+
+          // MusicEditor JVM compatibility
+          android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_21
+                  targetCompatibility = JavaVersion.VERSION_21
+              }
+          }
+
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              compilerOptions {
+                  jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+              }
+          }
+          EOF
+
+          elif [ -f app/build.gradle ]; then
+            cat >> app/build.gradle <<'EOF'
+
+          // MusicEditor JVM compatibility
+          android {
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_21
+                  targetCompatibility JavaVersion.VERSION_21
+              }
+          }
+
+          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+              kotlinOptions {
+                  jvmTarget = "21"
+              }
+          }
+          EOF
+          else
+            echo "ERROR: App Gradle file missing!"
+            exit 1
+          fi
+
+          echo "JVM compatibility configured."
+
       - name: Check project files
         shell: bash
         run: |
@@ -98,7 +147,7 @@ jobs:
           echo "App directory:"
           ls -la app
 
-          echo "Checking source files:"
+          echo "Source files:"
           find app/src -type f | sort
 
           echo "Project files verified successfully!"
