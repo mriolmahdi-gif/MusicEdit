@@ -4,8 +4,7 @@ name: Build MusicEditor APK
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
 
 jobs:
   build:
@@ -23,23 +22,26 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '12266719'
+          accept-android-sdk-licenses: 'false'
+          packages: ''
 
       - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses || true
+        shell: bash
+        run: |
+          yes | sdkmanager --licenses || true
 
       - name: Install Android SDK components
         run: |
-          sdkmanager \
-            "platforms;android-36" \
-            "build-tools;36.0.0" \
-            "platform-tools"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 
       - name: Install Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Extract MusicEditor app
+      - name: Extract app files
         shell: bash
         run: |
           set -e
@@ -54,8 +56,6 @@ jobs:
           mkdir -p extracted_app
           unzip -o app.zip -d extracted_app
 
-          echo "Searching for Android app module..."
-
           APP_MODULE=$(find extracted_app -type f \
             \( -name "build.gradle" -o -name "build.gradle.kts" \) \
             -exec grep -l "com.android.application" {} \; \
@@ -63,7 +63,7 @@ jobs:
 
           if [ -z "$APP_MODULE" ]; then
             echo "ERROR: Android app module not found!"
-            find extracted_app -type f
+            find extracted_app -maxdepth 8 -type f
             exit 1
           fi
 
@@ -75,49 +75,10 @@ jobs:
           fi
 
           mkdir -p app
-          cp -r "$APP_DIR"/. app/
+          cp -a "$APP_DIR"/. app/
 
-          echo "App module extracted successfully!"
+          echo "Extraction completed successfully!"
           ls -la app
-
-      - name: Create root Gradle files
-        shell: bash
-        run: |
-          set -e
-
-          if [ ! -f settings.gradle ]; && [ ! -f settings.gradle.kts ]; then
-            cat > settings.gradle <<'EOF'
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-
-          rootProject.name = "MusicEditor"
-          include ':app'
-          EOF
-          fi
-
-          if [ ! -f build.gradle ] && [ ! -f build.gradle.kts ]; then
-            cat > build.gradle <<'EOF'
-          plugins {
-              id 'com.android.application' version '8.7.3' apply false
-              id 'org.jetbrains.kotlin.android' version '2.0.21' apply false
-          }
-          EOF
-          fi
-
-          echo "Root Gradle files ready."
 
       - name: Check project files
         shell: bash
@@ -126,17 +87,23 @@ jobs:
 
           echo "Checking MusicEditor project..."
 
-          test -f settings.gradle -o -f settings.gradle.kts
-          test -f build.gradle -o -f build.gradle.kts
-          test -f app/build.gradle -o -f app/build.gradle.kts
+          test -f settings.gradle.kts -o -f settings.gradle
+          test -f build.gradle.kts -o -f build.gradle
+          test -f app/build.gradle.kts -o -f app/build.gradle
           test -f app/src/main/AndroidManifest.xml
 
-          echo "Project structure:"
-          find . -maxdepth 4 -type f | sort
+          echo "Root directory:"
+          ls -la
 
-          echo "Project verification successful!"
+          echo "App directory:"
+          ls -la app
 
-      - name: Build MusicEditor APK
+          echo "Checking source files:"
+          find app/src -type f | sort
+
+          echo "Project files verified successfully!"
+
+      - name: Build APK
         run: |
           gradle --no-daemon --max-workers=2 assembleDebug
 
@@ -156,7 +123,7 @@ jobs:
           echo "MusicEditor APK generated successfully!"
           ls -lh "$APK_PATH"
 
-      - name: Upload MusicEditor APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: MusicEditor-APK
